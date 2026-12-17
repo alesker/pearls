@@ -10,7 +10,7 @@ go get github.com/alesker/pearls@latest
 
 ## Tiles
 
-A responsive tile grid for rendering and hit testing.
+A responsive grid of selectable tiles with keyboard and mouse navigation.
 Tiles can display styled text, custom content, or nested tiles.
 
 - [Package source](./tiles): `github.com/alesker/pearls/tiles`

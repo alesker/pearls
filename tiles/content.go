@@ -1,4 +1,5 @@
-// Package tiles provides tile layout and hit testing for Bubble Tea.
+// Package tiles provides an interactive tile grid for Bubble Tea. Use Model
+// for input and scrolling, or Grid for standalone layout and hit testing.
 //
 //	grid := tiles.Grid{MinWidth: 34, ColumnGap: 2, RowGap: 1}
 //	items := []tiles.Tile{

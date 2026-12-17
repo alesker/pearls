@@ -16,6 +16,7 @@ import (
 
 func TestTiles(t *testing.T) {
 	RegisterFailHandler(Fail)
+	describeActivation(t)
 	RunSpecs(t, "Tiles")
 }
 

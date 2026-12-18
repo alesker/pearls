@@ -61,6 +61,12 @@ func WithMinWidth(width int) Option {
 	return func(m *Model) { m.grid.MinWidth = width }
 }
 
+// WithAspectRatio sizes columns using [Grid.SetAspectRatio]. All groups
+// share the same column widths, even when their tiles have different heights.
+func WithAspectRatio(referenceHeight int, minRatio, maxRatio float64) Option {
+	return func(m *Model) { m.grid.SetAspectRatio(referenceHeight, minRatio, maxRatio) }
+}
+
 // WithColumnGap sets the number of cells between columns.
 func WithColumnGap(gap int) Option {
 	return func(m *Model) { m.grid.ColumnGap = gap }

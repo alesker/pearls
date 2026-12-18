@@ -32,9 +32,9 @@ var _ = Describe("Tile layout", func() {
 			}
 			var nestedWidth int
 			items := []tiles.Tile{
-				{ID: "parent", Title: "Session", Content: tiles.Stack(
+				{ID: "parent", TopLeft: " Session ", Content: tiles.Stack(
 					tiles.Text("Summary"),
-					tiles.Tile{ID: "child", Title: "Pane", Content: tiles.ContentFunc(func(width int) string {
+					tiles.Tile{ID: "child", TopLeft: " Pane ", Content: tiles.ContentFunc(func(width int) string {
 						nestedWidth = width
 						return lipgloss.NewStyle().Bold(true).Render("work") + " in progress"
 					})},
@@ -79,13 +79,97 @@ var _ = Describe("Tile layout", func() {
 		})
 	})
 
-	Context("with limited space", func() {
-		DescribeTable("keeps the title suffix and the body that fits within a five-line frame", func(content string, body [3]string) {
+	Context("with corner labels", func() {
+		DescribeTable("places labels against their own corners without taking body rows", func(tile tiles.Tile) {
 			const width = 16
-			tile := tiles.Tile{Title: "界面界面界面", TitleSuffix: "#42", Height: 5, Content: tiles.Text(content)}
+			tile.Content = tiles.Text("body")
+			lines := strings.Split(ansi.Strip(tile.Render(width)), "\n")
+			Expect(lines).To(HaveLen(3))
+			Expect(lines[1]).To(ContainSubstring("body"))
+			edge := func(left, right string) string {
+				bar := "─"
+				if lipgloss.Width(bar) > 1 {
+					bar = "-"
+				}
+				return left + strings.Repeat(bar, width-2-len(left)-len(right)) + right
+			}
+			Expect(ansi.Cut(lines[0], 1, width-1)).To(Equal(edge(tile.TopLeft, tile.TopRight)))
+			Expect(ansi.Cut(lines[2], 1, width-1)).To(Equal(edge(tile.BottomLeft, tile.BottomRight)))
+		},
+			Entry("top left", tiles.Tile{TopLeft: "TL"}),
+			Entry("top right", tiles.Tile{TopRight: "TR"}),
+			Entry("bottom left", tiles.Tile{BottomLeft: "BL"}),
+			Entry("bottom right", tiles.Tile{BottomRight: "BR"}),
+			Entry("all four", tiles.Tile{TopLeft: "TL", TopRight: "TR", BottomLeft: "BL", BottomRight: "BR"}),
+			Entry("no labels", tiles.Tile{}),
+		)
+
+		It("keeps labels, frame colors, selection fill and hit targets independent", func() {
+			grid := tiles.Grid{Theme: tiles.Theme{Background: dark, Foreground: light}}
+			label := lipgloss.NewStyle().Foreground(lipgloss.Green).Render("OK")
+			tile := tiles.Tile{
+				ID: "job", BorderColor: lipgloss.Cyan, TopLeft: label, TopRight: label,
+				BottomLeft: label, BottomRight: label,
+			}
+			layout := grid.Layout(12, []tiles.Tile{tile}, "job")
+			canvas := lipgloss.NewCanvas(12, 3).Compose(lipgloss.NewLayer(layout.Render()))
+			for _, y := range []int{0, 2} {
+				for x := range 12 {
+					fg := lipgloss.Cyan
+					if x == 1 || x == 2 || x == 9 || x == 10 {
+						fg = lipgloss.Green
+					}
+					style := canvas.CellAt(x, y).Style
+					Expect(style.Fg).To(Equal(fg), "foreground at (%d,%d)", x, y)
+					Expect(style.Bg).NotTo(BeNil(), "selection at (%d,%d)", x, y)
+					id, hit := layout.Hit(x, y)
+					Expect(hit).To(BeTrue())
+					Expect(id).To(Equal("job"))
+				}
+			}
+
+			By("keeping an open color sequence within its label on a neutral frame")
+			tile = tiles.Tile{TopLeft: "\x1b[31mA", TopRight: "B", BottomRight: "\x1b[32mC"}
+			canvas = lipgloss.NewCanvas(12, 3).Compose(lipgloss.NewLayer(tile.Render(12)))
+			Expect(canvas.CellAt(1, 0).Style.Fg).To(Equal(lipgloss.Red))
+			Expect(canvas.CellAt(2, 0).Style.Fg).To(BeNil())
+			Expect(canvas.CellAt(10, 0).Style.Fg).To(BeNil())
+			Expect(canvas.CellAt(10, 2).Style.Fg).To(Equal(lipgloss.Green))
+			Expect(canvas.CellAt(11, 2).Style.Fg).To(BeNil())
+		})
+
+		It("fits opposing labels without splitting wide characters or crossing corners", func() {
+			tile := tiles.Tile{
+				TopLeft: "1️⃣2️⃣3️⃣4️⃣", TopRight: "一二三四",
+				BottomLeft: "A", BottomRight: "one\nline",
+			}
+			width := 3 + 2*(4+lipgloss.Width("…"))
+			lines := strings.Split(ansi.Strip(tile.Render(width)), "\n")
+			Expect(lines).To(HaveLen(3))
+			Expect(lines[0]).To(ContainSubstring("1️⃣2️⃣…"))
+			Expect(lines[0]).To(ContainSubstring("一二…"))
+			Expect(lines[2]).To(ContainSubstring("one line"))
+			for _, line := range lines {
+				Expect(lipgloss.Width(line)).To(Equal(width))
+			}
+		})
+
+		It("keeps the body of borderless tiles unchanged", func() {
+			tile := tiles.Tile{Borderless: true, Content: tiles.Text("body")}
+			before := tile.Render(20)
+			tile.TopLeft, tile.TopRight, tile.BottomLeft, tile.BottomRight = "TL", "TR", "BL", "BR"
+			Expect(tile.Render(20)).To(Equal(before))
+		})
+	})
+
+	Context("with limited space", func() {
+		DescribeTable("keeps the short label and the body that fits within a five-line frame", func(content string, body [3]string) {
+			const width = 16
+			tile := tiles.Tile{TopLeft: "界面界面界面", TopRight: "#42", Height: 5, Content: tiles.Text(content)}
 			lines := strings.Split(ansi.Strip(tile.Render(width)), "\n")
 			Expect(lines).To(HaveLen(5))
-			Expect(lines[0]).To(ContainSubstring("…#42 "))
+			Expect(lines[0]).To(ContainSubstring("…"))
+			Expect(lines[0]).To(ContainSubstring("#42"))
 			Expect(lines[4]).To(Or(HaveSuffix("╯"), HaveSuffix("+")))
 			for _, line := range lines {
 				Expect(lipgloss.Width(line)).To(Equal(width), "line: %q", line)
@@ -107,21 +191,81 @@ var _ = Describe("Tile layout", func() {
 			Expect(lines[2]).To(ContainSubstring(" b   "))
 		})
 
-		DescribeTable("keeps keycaps intact when clipping the title or suffix", func(title, suffix, want string, widthWithoutEllipsis int) {
+		DescribeTable("keeps keycaps intact when clipping a corner label", func(left, right, want string, widthWithoutEllipsis int) {
 			width := widthWithoutEllipsis + lipgloss.Width("…")
-			tile := tiles.Tile{Title: title, TitleSuffix: suffix}
+			tile := tiles.Tile{TopLeft: left, TopRight: right}
 			top, _, _ := strings.Cut(ansi.Strip(tile.Render(width)), "\n")
 			Expect(lipgloss.Width(top)).To(Equal(width))
-			Expect(top).To(ContainSubstring(want + " "))
-			Expect(top).To(Or(HaveSuffix("─╮"), HaveSuffix("-+")))
+			Expect(top).To(ContainSubstring(want))
+			Expect(top).To(Or(HaveSuffix("╮"), HaveSuffix("+")))
 		},
-			Entry("in the title", "1️⃣2️⃣abcd", "", "1️⃣2️⃣…", 9),
-			Entry("before the reserved suffix", "1️⃣2️⃣abcd", "#1", "1️⃣…#1", 9),
-			Entry("in a clipped suffix", "Task", "1️⃣2️⃣abcd", "1️⃣…", 8),
+			Entry("on the left", "1️⃣2️⃣abcd", "", "1️⃣2️⃣…", 7),
+			Entry("opposite a short label", "1️⃣2️⃣abcd", "#1", "1️⃣…", 7),
+			Entry("on the right", "OK", "1️⃣2️⃣abcd", "1️⃣…", 7),
 		)
 	})
 
-	It("adds a column only when the tiles and gaps fit", func() {
+	Context("with a preferred range of width-to-height ratios", func() {
+		DescribeTable("accounts for gaps when choosing how many columns fit", func(width, columns, tileWidth int) {
+			grid := tiles.Grid{ColumnGap: 2}
+			grid.SetAspectRatio(5, 2.5, 3.5) // 13–17 whole cells per tile.
+			Expect(grid.Measure(width)).To(Equal(tiles.Metrics{Columns: columns, TileWidth: tileWidth}))
+		},
+			Entry("before the grid has a size", 0, 1, 0),
+			Entry("below the preferred minimum", 12, 1, 12),
+			Entry("when a second column would be too narrow", 27, 1, 27),
+			Entry("when two minimum widths fit exactly", 28, 2, 13),
+			Entry("when four maximum widths fit even though five columns are possible", 74, 4, 17),
+			Entry("when four columns would exceed the maximum", 75, 5, 13),
+		)
+
+		It("fits two 55-cell columns when the minimum is 25 × 2.2", func() {
+			grid := tiles.Grid{ColumnGap: 2}
+			grid.SetAspectRatio(25, 2.2, 3)
+			Expect(grid.Measure(112)).To(Equal(tiles.Metrics{Columns: 2, TileWidth: 55}))
+		})
+
+		It("keeps one 123-cell column when the maximum is 15 × 8.2", func() {
+			grid := tiles.Grid{ColumnGap: 2}
+			grid.SetAspectRatio(15, 4, 8.2)
+			Expect(grid.Measure(123)).To(Equal(tiles.Metrics{Columns: 1, TileWidth: 123}))
+		})
+
+		It("keeps the same column width across sparse and full groups", func() {
+			m := tiles.New(tiles.WithAspectRatio(5, 2.5, 3.5), tiles.WithColumnGap(2))
+			m.SetSize(49, 7)
+			m.SetGroups([]tiles.Group{
+				{ID: "one", Items: []tiles.Tile{{ID: "a"}}},
+				{ID: "three", Items: []tiles.Tile{{ID: "b"}, {ID: "c"}, {ID: "d"}}},
+			})
+			Expect(m.Measure(49)).To(Equal(tiles.Metrics{Columns: 3, TileWidth: 15}))
+			lines := strings.Split(ansi.Strip(m.View()), "\n")
+			Expect(lipgloss.Width(strings.TrimRight(lines[0], " "))).To(Equal(15))
+			Expect(lipgloss.Width(strings.TrimRight(lines[4], " "))).To(Equal(49))
+		})
+
+		It("lets nested content determine each tile's height", func() {
+			grid := tiles.Grid{ColumnGap: 2}
+			grid.SetAspectRatio(5, 2.5, 3.5)
+			pane := tiles.Tile{Content: tiles.Text("job")}
+			layout := grid.Layout(49, []tiles.Tile{
+				{ID: "tall", Content: tiles.Stack(pane, pane, pane)},
+				{ID: "short", Content: pane},
+				{ID: "last", Content: tiles.Stack(pane, pane)},
+			}, "tall")
+			Expect(layout.SelectedBounds()).To(Equal(image.Rect(0, 0, 15, 11)))
+			id, hit := layout.Hit(17, 4)
+			Expect(hit).To(BeTrue())
+			Expect(id).To(Equal("short"))
+			_, hit = layout.Hit(17, 5)
+			Expect(hit).To(BeFalse())
+			id, hit = layout.Hit(34, 7)
+			Expect(hit).To(BeTrue())
+			Expect(id).To(Equal("last"))
+		})
+	})
+
+	It("adds a column as soon as the tiles and gaps fit with minimum-width sizing", func() {
 		grid := tiles.Grid{MinWidth: 34, ColumnGap: 2}
 		Expect(grid.Measure(106)).To(Equal(tiles.Metrics{Columns: 3, TileWidth: 34}))
 		Expect(grid.Measure(105).Columns).To(Equal(2))
@@ -154,7 +298,7 @@ var _ = Describe("Tile layout", func() {
 
 	It("distinguishes a selected frame without color", func() {
 		grid := tiles.Grid{}
-		items := []tiles.Tile{{ID: "a", Title: "Frame"}}
+		items := []tiles.Tile{{ID: "a", TopLeft: " Frame "}}
 		normal := strings.Split(ansi.Strip(grid.Layout(12, items, "").Render()), "\n")
 		selected := strings.Split(ansi.Strip(grid.Layout(12, items, "a").Render()), "\n")
 		for _, frame := range [][]string{normal, selected} {

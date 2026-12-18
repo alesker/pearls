@@ -117,7 +117,7 @@ var _ = Describe("The interactive tile grid", func() {
 			m.Focus()
 			m.SetGroups([]tiles.Group{{Header: "A heading wider than the viewport", Items: []tiles.Tile{{ID: "a"}}}})
 			send(&m, tea.MouseWheelMsg{Button: tea.MouseWheelDown, Mod: tea.ModShift})
-			m.SetItems([]tiles.Tile{{ID: "a", Title: "First", Height: 3}, {ID: "b", Title: "Second", Height: 3}})
+			m.SetItems([]tiles.Tile{{ID: "a", TopLeft: " First ", Height: 3}, {ID: "b", TopLeft: " Second ", Height: 3}})
 			lines := strings.Split(ansi.Strip(m.View()), "\n")
 			Expect(lines).To(HaveLen(6))
 			Expect(ansi.Cut(lines[0], 2, 7)).To(Equal("First"))
@@ -150,7 +150,7 @@ var _ = Describe("The interactive tile grid", func() {
 	DescribeTable("reveals the selection after a resize following a no-op scroll", func(msg tea.Msg) {
 		m := tiles.New(tiles.WithMinWidth(10))
 		m.SetSize(20, 3)
-		m.SetItems([]tiles.Tile{{ID: "a", Title: "First"}, {ID: "b", Title: "Second"}})
+		m.SetItems([]tiles.Tile{{ID: "a", TopLeft: " First "}, {ID: "b", TopLeft: " Second "}})
 		m.Focus()
 		m.Select("b")
 
@@ -169,7 +169,7 @@ var _ = Describe("The interactive tile grid", func() {
 		m.SetSize(18, 4)
 		m.Focus()
 		groups := []tiles.Group{{Header: "Jobs", Items: []tiles.Tile{
-			{ID: "a", Title: "Build", Content: tiles.Text("one\ntwo\nthree\nfour\nfive\nsix")},
+			{ID: "a", TopLeft: " Build ", Content: tiles.Text("one\ntwo\nthree\nfour\nfive\nsix")},
 		}}}
 		m.SetGroups(groups)
 		send(&m, tea.KeyPressMsg{Code: tea.KeyPgDown})

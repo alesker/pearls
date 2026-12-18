@@ -2,19 +2,33 @@ package tiles
 
 import (
 	"image"
+	"math"
 
 	"charm.land/lipgloss/v2"
 )
 
 // Grid lays out equal-width tiles in rows as tall as their tallest tile.
 // Widths and gaps are measured in terminal cells. Negative gaps count as zero.
-// The zero value uses one full-width column. A positive MinWidth enables
-// responsive columns.
+// The zero value uses one full-width column. MinWidth alone packs as many
+// columns as fit. MaxWidth prefers the fewest columns that keep tiles within
+// that width, giving MinWidth priority when both limits cannot be met.
 type Grid struct {
 	MinWidth  int
+	MaxWidth  int
 	ColumnGap int
 	RowGap    int
 	Theme     Theme
+}
+
+// SetAspectRatio sets MinWidth and MaxWidth from a preferred range of terminal
+// columns per row. The reference height is shared across the grid and does
+// not constrain the rendered height of any tile.
+func (g *Grid) SetAspectRatio(referenceHeight int, minRatio, maxRatio float64) {
+	// Allow one floating-point step of rounding error at either boundary.
+	// For example, 15 rows at 8.2 cells per row can multiply to just under 123.
+	height := float64(referenceHeight)
+	g.MinWidth = int(math.Ceil(math.Nextafter(height*minRatio, math.Inf(-1))))
+	g.MaxWidth = int(math.Floor(math.Nextafter(height*maxRatio, math.Inf(1))))
 }
 
 func (g Grid) columnGap() int { return max(0, g.ColumnGap) }
@@ -30,8 +44,16 @@ type Metrics struct {
 func (g Grid) Measure(width int) Metrics {
 	gap := g.columnGap()
 	columns := 1
-	if g.MinWidth > 0 {
-		columns = max(1, (width+gap)/(g.MinWidth+gap))
+	if g.MinWidth > 0 || g.MaxWidth > 0 {
+		// Count a trailing gap so every column uses the same amount of space.
+		available := width + gap
+		columns = available / (max(1, g.MinWidth) + gap)
+		if g.MaxWidth > 0 {
+			// Round up to add a column only when the current ones are too wide.
+			preferred := 1 + (available-1)/(g.MaxWidth+gap)
+			columns = min(columns, preferred)
+		}
+		columns = max(1, columns)
 	}
 	return Metrics{Columns: columns, TileWidth: (width - (columns-1)*gap) / columns}
 }

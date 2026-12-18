@@ -3,12 +3,11 @@
 //
 //	grid := tiles.Grid{MinWidth: 34, ColumnGap: 2, RowGap: 1}
 //	items := []tiles.Tile{
-//		{ID: "one", Title: "Build", Content: tiles.Stack(
-//			tiles.Text("Two jobs"),
-//			tiles.Tile{Title: "Compile", Content: tiles.Text("Done")},
-//			tiles.Tile{Title: "Test", Content: tiles.Text("Running")},
+//		{ID: "one", TopLeft: " Build ", TopRight: "2 jobs", Content: tiles.Stack(
+//			tiles.Tile{TopLeft: " Compile ", Content: tiles.Text("Done")},
+//			tiles.Tile{TopLeft: " Test ", Content: tiles.Text("Running")},
 //		)},
-//		{ID: "two", Title: "Deploy", Height: 5, Content: tiles.Text("Waiting")},
+//		{ID: "two", TopLeft: " Deploy ", BottomLeft: "staging", BottomRight: "Waiting", Height: 5},
 //	}
 //	layout := grid.Layout(80, items, "one")
 //	frame := layout.Render()

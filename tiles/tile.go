@@ -8,14 +8,20 @@ import (
 	"github.com/clipperhouse/displaywidth"
 )
 
-// Tile frames content with a titled border. Height includes the border;
+// Tile frames content with optional corner labels. Height includes the border;
 // zero sizes the tile to its content. Only top-level grid tiles need an ID.
 type Tile struct {
-	ID          string
-	Title       string
-	TitleSuffix string // Reserved at the end of the title when space is tight.
+	ID string
+
+	// Labels are inline, ANSI-styled strings. Include any desired padding.
+	// Opposing labels share the edge and clip at grapheme boundaries.
+	TopLeft     string
+	TopRight    string
+	BottomLeft  string
+	BottomRight string
+
 	BorderColor color.Color
-	Borderless  bool // Put the title on its own line and use the full width.
+	Borderless  bool // Omit the frame and labels and use the full width for content.
 	Height      int
 	Content     Content
 }
@@ -42,10 +48,6 @@ func (t Tile) render(width int, selected bool) string {
 	if t.Content != nil {
 		body = t.Content.Render(inner)
 	}
-	if !framed && (t.Title != "" || t.TitleSuffix != "") {
-		title := lipgloss.NewStyle().Bold(true).Render(t.title(width))
-		body = title + "\n" + body
-	}
 	body = lipgloss.NewStyle().MaxWidth(inner).MaxHeight(rows).Render(body)
 	frame := lipgloss.NewStyle().Width(width).Height(t.Height)
 	if !framed {
@@ -71,34 +73,37 @@ func (t Tile) render(width int, selected bool) string {
 		edge = edge.Foreground(t.BorderColor)
 	}
 	card := frame.Render(body)
-	if (t.Title == "" && t.TitleSuffix == "") || width <= 5 {
-		return card
+	line := func(start, bar, end, left, right string) string {
+		// Leave one border cell between labels. Split crowded edges evenly,
+		// lending unused cells to the longer label.
+		inline := lipgloss.NewStyle().Inline(true)
+		left, right = inline.Render(left), inline.Render(right)
+		room := width - 3
+		left = clipLabel(left, max((room+1)/2, room-lipgloss.Width(right)))
+		right = clipLabel(right, room-lipgloss.Width(left))
+		gap := width - 2 - lipgloss.Width(left) - lipgloss.Width(right)
+		return edge.Render(start) + left + edge.Render(strings.Repeat(bar, gap)) + right + edge.Render(end)
 	}
-	// Keep at least one horizontal border cell after the title.
-	title := t.title(width - 5)
-	_, rest, _ := strings.Cut(card, "\n")
-	return edge.Render(border.TopLeft+" ") + lipgloss.NewStyle().Bold(true).Render(title) +
-		edge.Render(" "+strings.Repeat(border.Top, inner-lipgloss.Width(title))+border.TopRight) +
-		"\n" + rest
+	if t.TopLeft != "" || t.TopRight != "" {
+		_, rest, _ := strings.Cut(card, "\n")
+		card = line(border.TopLeft, border.Top, border.TopRight, t.TopLeft, t.TopRight) + "\n" + rest
+	}
+	if t.BottomLeft != "" || t.BottomRight != "" {
+		last := strings.LastIndexByte(card, '\n') + 1
+		card = card[:last] + line(border.BottomLeft, border.Bottom, border.BottomRight, t.BottomLeft, t.BottomRight)
+	}
+	return card
 }
 
-func (t Tile) title(width int) string {
-	inline := lipgloss.NewStyle().Inline(true)
+func clipLabel(text string, width int) string {
 	// Count whole graphemes, including keycaps that start with an ASCII digit.
 	const ellipsis = "…"
 	ellipsisWidth := lipgloss.Width(ellipsis)
 	cells := displaywidth.Options{ControlSequences: true, EastAsianWidth: ellipsisWidth == 2}
-	clip := func(text string, width int) string {
-		tail := ellipsis
-		if width < ellipsisWidth {
-			tail = ""
-		}
-		return cells.TruncateString(inline.Render(text), width, tail)
+	tail := ellipsis
+	if width < ellipsisWidth {
+		tail = ""
 	}
-	suffix := clip(t.TitleSuffix, width)
-	remaining := width - lipgloss.Width(suffix)
-	if remaining <= 0 {
-		return suffix
-	}
-	return clip(t.Title, remaining) + suffix
+	// A zero wrap width closes open ANSI styles and links without adding lines.
+	return lipgloss.Wrap(cells.TruncateString(text, width, tail), 0, "")
 }

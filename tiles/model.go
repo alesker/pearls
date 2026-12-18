@@ -92,8 +92,16 @@ func New(opts ...Option) Model {
 }
 
 // Init requests the terminal colors used for the selection background.
+// Hosts that request the colors themselves can forward the replies to Update.
 func (m Model) Init() tea.Cmd {
 	return tea.Batch(tea.RequestBackgroundColor, tea.RequestForegroundColor)
+}
+
+// ClearTerminalColors discards the cached foreground and background colors.
+// The selection border marks the selection while the host requests fresh colors.
+func (m *Model) ClearTerminalColors() {
+	m.grid.Theme.Background, m.grid.Theme.Foreground = nil, nil
+	m.render(true)
 }
 
 func (m *Model) Focus()       { m.focused = true }

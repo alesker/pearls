@@ -37,6 +37,12 @@ even when a row is partly empty or nested content makes some tiles taller.
 For a standalone `tiles.Grid`, use `grid.SetAspectRatio` with the same arguments.
 Use `tiles.WithMinWidth` alone to fit as many columns as possible.
 
+For selection colors, the host app can run `tea.RequestBackgroundColor` and
+`tea.RequestForegroundColor` from its `Init` and forward the replies and
+`tea.ColorProfileMsg` to `tiles.Model.Update`. When the host detects an
+appearance change, call `ClearTerminalColors` and run both requests again.
+The selection border stays visible until both colors are available.
+
 - [Package source](./tiles): `github.com/alesker/pearls/tiles`
 - [Layout example](./tiles/content.go)
 
